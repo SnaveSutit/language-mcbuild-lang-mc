@@ -10,16 +10,18 @@
  *  - blank lines between siblings are restored from the source (max 2)
  *  - `\` line continuations are detected in the source and preserved
  *  - `<%% %%>` script bodies are re-formatted with Prettier
- *  - JSON file bodies (`advancement`, `worldgen`, ...) are re-formatted with
- *    Prettier's JSON printer (the parser discards their internal whitespace), with
- *    embedded `<%...%>` expressions protected across the round-trip
+ *  - JSON file bodies (`advancement`, `json <folder>`, ...) are re-printed from
+ *    the source by `./json`, since the AST keeps them as raw lines
+ *  - JSON file headers come from the source, since the AST does not record
+ *    whether `json <folder>` or a registry keyword introduced the file
  *
  * If anything about the file cannot be formatted safely the formatter throws;
  * callers should treat that as "leave the file untouched".
  */
-import type { Options as PrettierOptions } from 'prettier'
+import type { Options as PrettierOptions, ParserOptions } from 'prettier'
 import { format as prettierFormat } from 'prettier/standalone'
 import parserBabel from 'prettier/parser-babel'
+import { formatJsonValue } from './json'
 import { parseMcb } from './mcb'
 import type { AstNode, McbFileKind } from './mcb'
 
@@ -41,29 +43,6 @@ const SCRIPT_PRETTIER_OPTIONS: PrettierOptions = {
 	printWidth: 100,
 }
 
-/** Prettier options for JSON file bodies (`advancement`, `worldgen`, ...). */
-const JSON_PRETTIER_OPTIONS: PrettierOptions = {
-	parser: 'json',
-	plugins: [parserBabel],
-	useTabs: true,
-	tabWidth: 4,
-	printWidth: 100,
-}
-
-/** Maps a `JsonFile` AST kind to the MCB keyword that introduces it. */
-const JSON_FILE_KEYWORDS: Record<string, string> = {
-	Advancement: 'advancement',
-	Enchantment: 'enchantment',
-	ItemModifier: 'item_modifier',
-	LootTable: 'loot_table',
-	Predicate: 'predicate',
-	Recipe: 'recipe',
-	ChatType: 'chat_type',
-	DamageType: 'damage_type',
-	Dimension: 'dimension',
-	DimensionType: 'dimension_type',
-}
-
 /**
  * Formats an MCB (`kind: 'mcb'`) or MCB template (`kind: 'mcbt'`) source string.
  *
@@ -78,12 +57,17 @@ export function formatMcb(source: string, kind: McbFileKind): string {
 	const printer = new Printer(source.split(/\r?\n/))
 	printer.printSequence(ast, 0)
 
-	const lines = trimBlankEdges(printer.lines).map(line => line.replace(/[ \t]+$/, ''))
+	const trimmed = printer.lines.map((line, i) =>
+		printer.verbatim.has(i) ? line : line.replace(/[ \t]+$/, '')
+	)
+	const lines = trimBlankEdges(trimmed)
 	return lines.join(eol) + eol
 }
 
 class Printer {
 	readonly lines: string[] = []
+	/** Indices of `lines` inside a multi-line JS string, which must not change. */
+	readonly verbatim = new Set<number>()
 
 	constructor(private readonly src: string[]) {}
 
@@ -94,20 +78,57 @@ class Printer {
 	/** Prints a list of sibling nodes, restoring blank lines between them. */
 	printSequence(nodes: AstNode[], depth: number): void {
 		const flat = flatten(nodes)
+		let fenceEnd = 0
 
 		for (let i = 0; i < flat.length; i++) {
 			const node = flat[i]
+			// Lines inside a `###` fence already printed with their fence.
+			if ((nodeStartLine(node) ?? Infinity) <= fenceEnd) continue
+
+			const fence = this.fenceAt(node)
 
 			// Preserve (up to `MAX_BLANK_LINES`) blank lines the author left before
 			// this node - but never at the very start of a body.
-			const start = nodeStartLine(node)
+			const start = fence?.start ?? nodeStartLine(node)
 			if (i > 0 && start !== null) {
 				const blanks = this.blankLinesBefore(backslashStart(this.src, start))
 				for (let b = 0; b < blanks; b++) this.lines.push('')
 			}
 
-			this.printNode(node, depth)
+			if (fence) {
+				this.printFence(fence, depth)
+				fenceEnd = fence.end
+			} else {
+				this.printNode(node, depth)
+			}
 		}
+	}
+
+	/**
+	 * The `###` fence a comment node belongs to, as 1-based lines of the opening
+	 * and closing `###` (`end` is past the file for an unclosed fence). The
+	 * tokenizer turns each fenced line into a `### <line>` comment and drops the
+	 * fences themselves, so they are found in the source.
+	 */
+	private fenceAt(node: AstNode): { start: number; end: number } | null {
+		if (node.type !== 'Comment') return null
+		const line = node.pos.line
+		if (node.value !== `### ${(this.src[line - 1] ?? '').replace(/^[ \t]+/, '')}`) return null
+
+		let start = line - 1
+		while (start >= 1 && !isFence(this.src[start - 1])) start--
+		let end = line + 1
+		while (end <= this.src.length && !isFence(this.src[end - 1])) end++
+		return start >= 1 ? { start, end } : null
+	}
+
+	/** Prints a `###` fence and the lines inside it, keeping blank lines. */
+	private printFence(fence: { start: number; end: number }, depth: number): void {
+		this.push(depth, '###')
+		for (const text of this.src.slice(fence.start, fence.end - 1)) {
+			this.lines.push(text.trim() === '' ? '' : '\t'.repeat(depth) + text.trim())
+		}
+		if (fence.end <= this.src.length) this.push(depth, '###')
 	}
 
 	/** Number of blank source lines immediately above `line` (1-based), capped. */
@@ -163,8 +184,13 @@ class Printer {
 				return
 
 			case 'TemplateOverload': {
+				const keyword = node.isTld ? 'tld with' : 'with'
 				const args = node.args.replace(/\s+/g, ' ').trim()
-				this.printContainer(args ? `with ${args} {` : 'with {', node.body, depth)
+				this.printContainer(
+					args ? `${keyword} ${args} {` : `${keyword} {`,
+					node.body,
+					depth
+				)
 				return
 			}
 
@@ -225,41 +251,21 @@ class Printer {
 					}
 				}
 				this.push(depth, '}')
+				if (node.tail) this.appendToLastLine(node.tail, depth)
 				return
 			}
 
-			case 'ReturnRun': {
-				const prefix = `${macroPrefix(node)}return run `
-				if (node.value.type === 'Block') {
-					this.push(depth, `${prefix}{${dataSuffix(node.value.data)}`)
-					this.printSequence(node.value.body, depth + 1)
+			case 'ReturnRun':
+			case 'Execute': {
+				// `execute ... run return run block foo { ... }` - the chain ends in a block.
+				const chain = this.runChainBlock(node)
+				if (chain) {
+					this.printBlockHeader(node, depth, chain.header)
+					this.printSequence(chain.body, depth + 1)
 					this.push(depth, '}')
 				} else {
-					this.printCommand(node, depth, prefix + inlineRender(node.value))
+					this.printCommand(node, depth, inlineRender(node))
 				}
-				return
-			}
-
-			case 'Execute': {
-				// `execute ... run block foo { ... }` - the run target is itself a block.
-				if (node.value.type === 'Block') {
-					const block = node.value
-					this.printBlockHeader(
-						node,
-						depth,
-						`${macroPrefix(node)}${node.command} ${this.blockOpen(block)}${dataSuffix(
-							block.data
-						)}`
-					)
-					this.printSequence(block.body, depth + 1)
-					this.push(depth, '}')
-					return
-				}
-				this.printCommand(
-					node,
-					depth,
-					`${macroPrefix(node)}${node.command} ${inlineRender(node.value)}`
-				)
 				return
 			}
 
@@ -314,8 +320,48 @@ class Printer {
 	 * anonymous block written without the keyword) or `block[ name] {`.
 	 */
 	private blockOpen(block: AstNode & { type: 'Block' }): string {
-		if (!block.isMacro && this.srcCharAt(block) === '{') return '{'
+		// The position of a bare `{` block is not always its `{`, so check the source line.
+		const line = this.src[block.pos.line - 1] ?? ''
+		if (!block.isMacro && !block.name && !/(?:^|\s)block\s*\{/.test(line)) return '{'
 		return `${macroPrefix(block)}block${block.name ? ` ${block.name}` : ''} {`
+	}
+
+	/**
+	 * Prints `node` and joins its first line onto the current last line - for the
+	 * rest of an `execute` chain after a block's `}` (`} run say hi`).
+	 */
+	private appendToLastLine(node: AstNode, depth: number): void {
+		const lastIndex = this.lines.length - 1
+		this.printNode(node, depth)
+		const [joined] = this.lines.splice(lastIndex + 1, 1)
+		this.lines[lastIndex] += ` ${joined.trimStart()}`
+	}
+
+	/**
+	 * For a `run` chain that ends in a block, the chain's text up to and including
+	 * the block's `{`, plus the block's body. `null` when the chain is inline.
+	 */
+	private runChainBlock(node: AstNode): { header: string; body: AstNode[] } | null {
+		switch (node.type) {
+			case 'Block':
+				return { header: this.blockOpen(node) + dataSuffix(node.data), body: node.body }
+			case 'ScheduleBlock': {
+				const mode = this.explicitToken(node, node.blockType)
+				return {
+					header: `${macroPrefix(node)}schedule ${node.delay}${mode} {`,
+					body: node.body,
+				}
+			}
+			case 'Execute':
+			case 'ReturnRun': {
+				const inner = this.runChainBlock(node.value)
+				if (!inner) return null
+				const prefix = node.type === 'Execute' ? `${node.command} ` : 'return run '
+				return { header: macroPrefix(node) + prefix + inner.header, body: inner.body }
+			}
+			default:
+				return null
+		}
 	}
 
 	/** Prints `header` then an indented body then a closing brace. */
@@ -435,74 +481,67 @@ class Printer {
 		}
 
 		const rawBody = this.src.slice(openIdx + 1, closeIdx)
-		const bodyLines = this.formatScript(rawBody.join('\n'))
+		const script = formatScript(rawBody.join('\n'))
 
 		this.push(depth, '<%%')
-		for (const bodyLine of bodyLines) {
-			this.lines.push(bodyLine === '' ? '' : '\t'.repeat(depth + 1) + bodyLine)
-		}
+		script.lines.forEach((bodyLine, i) => {
+			if (script.inString.has(i)) {
+				this.verbatim.add(this.lines.length)
+				this.lines.push(bodyLine)
+			} else {
+				this.lines.push(bodyLine === '' ? '' : '\t'.repeat(depth + 1) + bodyLine)
+			}
+		})
 		this.push(depth, '%%>')
-	}
-
-	/** Runs the JS body of a script block through Prettier, with a verbatim fallback. */
-	private formatScript(body: string): string[] {
-		if (body.trim() === '') return []
-		try {
-			return prettierFormat(body, SCRIPT_PRETTIER_OPTIONS).replace(/\n$/, '').split('\n')
-		} catch {
-			return dedent(body.split('\n'))
-		}
 	}
 
 	private printJsonFile(node: AstNode & { type: 'JsonFile' }, depth: number): void {
 		const info = node.info
 
 		if (info.kind === 'Tag') {
-			const replace = info.replace ? ' replace' : ''
-			this.printContainer(`tag ${info.subType} ${node.name}${replace} {`, info.entries, depth)
+			const header = `tag ${info.subType} ${node.name}${info.replace ? ' replace' : ''}`
+			if (this.isInlineBlock(node.pos.line)) {
+				const entries = info.entries.map(tagEntryText).join(', ')
+				this.push(depth, entries ? `${header} { ${entries} }` : `${header} {}`)
+			} else {
+				this.printContainer(`${header} {`, info.entries, depth)
+			}
 			return
 		}
 
-		const keyword =
-			info.kind === 'WorldGen'
-				? `worldgen ${info.subType} ${info.name}`
-				: `${JSON_FILE_KEYWORDS[info.kind] ?? throwKind(info.kind)} ${node.name}`
+		// `entries[0]` holds the rest of the header line, from the value's first character.
+		const first = info.entries[0]
+		const line = node.pos.line - 1
+		const source = (this.src[line] ?? '').trimEnd()
+		if (first?.type !== 'Raw' || !source.endsWith(first.value)) {
+			throw new FormatError('Could not find the start of a JSON file value')
+		}
+		const col = source.length - first.value.length
+		const header = normalizeHeader(source.slice(0, col))
+		const { endLine, lines } = formatJsonValue(this.src, line, col)
 
-		const span = this.jsonBodySpan(node)
-		const sourceBody = this.src.slice(span.start, span.end)
-		const formatted = formatJson(sourceBody.join('\n'))
-
-		// MCB needs the `{` to open a block, so an empty body is `{` then `}`.
-		this.push(depth, `${keyword} {`)
-		if (formatted === null) {
-			// Not valid JSON - re-indent the body verbatim.
-			for (const bodyLine of dedent(sourceBody)) {
-				this.lines.push(bodyLine === '' ? '' : '\t'.repeat(depth + 1) + bodyLine)
-			}
-		} else if (formatted !== '{}') {
-			// `formatted` is a whole `{ ... }` object; keep its inner lines (already
-			// indented one level by Prettier) and shift them under the keyword.
-			for (const bodyLine of formatted.split('\n').slice(1, -1)) {
+		if (lines) {
+			this.push(depth, `${header} ${lines[0]}`)
+			for (const bodyLine of lines.slice(1)) {
 				this.lines.push(bodyLine === '' ? '' : '\t'.repeat(depth) + bodyLine)
 			}
+			return
 		}
-		this.push(depth, '}')
+
+		// Layout not understood - re-indent the value verbatim.
+		this.push(depth, `${header} ${first.value.trim()}`)
+		if (endLine === line) return
+		for (const bodyLine of dedent(this.src.slice(line + 1, endLine))) {
+			this.lines.push(bodyLine === '' ? '' : '\t'.repeat(depth + 1) + bodyLine)
+		}
+		this.push(depth, (this.src[endLine] ?? '').trim())
 	}
 
-	/** Source line indices (0-based, end-exclusive) of a JSON file's body. */
-	private jsonBodySpan(node: AstNode & { type: 'JsonFile' }): { start: number; end: number } {
-		const openLine = node.pos.line - 1
-		const openCol = this.src[openLine]?.indexOf('{') ?? -1
-		if (openCol === -1) throw new FormatError('Could not find "{" for JSON file body')
-
-		const close = matchBrace(this.src, openLine, openCol)
-		if (!close) throw new FormatError('Unbalanced braces in JSON file body')
-
-		// Body is the lines strictly between the `{` line and the `}` line.
-		const start = openLine + 1
-		const end = close.line
-		// If the `{` and `}` share a line there is no body.
-		return start > end ? { start, end: start } : { start, end }
+	/** Whether the first `{` on 1-based `line` is closed on that same line. */
+	private isInlineBlock(line: number): boolean {
+		const text = this.src[line - 1] ?? ''
+		const open = text.indexOf('{')
+		return open !== -1 && matchBrace(this.src, line - 1, open)?.line === line - 1
 	}
 
 	/**
@@ -514,16 +553,52 @@ class Printer {
 		const line = this.src[(nodePos(node)?.line ?? 0) - 1] ?? ''
 		return new RegExp(`\\b${token}\\b`).test(line) ? ` ${token}` : ''
 	}
-
-	private srcCharAt(node: AstNode): string | undefined {
-		const pos = nodePos(node)
-		return pos ? this.src[pos.line - 1]?.[pos.col] : undefined
-	}
 }
 
 /* -------------------------------------------------------------------------- */
 /*  helpers                                                                    */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Runs the JS body of a script block through Prettier, with a verbatim fallback.
+ * `inString` holds the indices of lines that start inside a multi-line string or
+ * template literal, which must be kept exactly as they are.
+ */
+function formatScript(body: string): { lines: string[]; inString: Set<number> } {
+	if (body.trim() === '') return { lines: [], inString: new Set() }
+	let code: string
+	try {
+		code = prettierFormat(body, SCRIPT_PRETTIER_OPTIONS).replace(/\n$/, '')
+	} catch {
+		return { lines: dedent(body.split('\n')), inString: new Set() }
+	}
+	return { lines: code.split('\n'), inString: linesInsideStrings(code) }
+}
+
+/** 0-based indices of the lines of `code` that start inside a multi-line token. */
+function linesInsideStrings(code: string): Set<number> {
+	const inside = new Set<number>()
+	const ast = parserBabel.parsers.babel.parse(code, parserBabel.parsers, {} as ParserOptions)
+	const tokens = (ast as { tokens?: BabelToken[] }).tokens ?? []
+	for (const token of tokens) {
+		// Comments may be re-indented; strings and template literals may not.
+		if (token.type === 'CommentBlock' || token.type === 'CommentLine') continue
+		for (let line = token.loc.start.line + 1; line <= token.loc.end.line; line++) {
+			inside.add(line - 1)
+		}
+	}
+	return inside
+}
+
+interface BabelToken {
+	type: unknown
+	loc: { start: { line: number }; end: { line: number } }
+}
+
+/** Whether a source line opens or closes a `###` multi-line comment. */
+function isFence(line: string | undefined): boolean {
+	return line?.replace(/^[ \t]+/, '') === '###'
+}
 
 function flatten(nodes: AstNode[]): AstNode[] {
 	const out: AstNode[] = []
@@ -658,57 +733,17 @@ function matchBrace(
 	return null
 }
 
-function throwKind(kind: string): never {
-	throw new FormatError(`Unknown JSON file kind "${kind}"`)
+/** Text of a one-line tag entry; `#tag` references parse as `Comment` nodes. */
+function tagEntryText(entry: AstNode): string {
+	if (entry.type === 'Raw' || entry.type === 'Comment') return entry.value
+	throw new FormatError(`Unexpected tag entry: ${entry.type}`)
 }
 
 /**
- * Pretty-prints a JSON file body (passed as the text between the outer braces).
- * Returns the whole `{ ... }` object as a string, `'{}'` when empty, or `null`
- * when the body is not valid JSON (caller falls back to a verbatim re-indent).
- *
- * `<%...%>` expressions outside of strings are swapped for placeholder strings
- * before formatting and put back afterwards, so datapack JSON that interpolates
- * MCB values still formats.
+ * Collapses the whitespace between the words of a JSON file header
+ * (`json  foo   bar` -> `json foo bar`), keeping `<% %>` expressions whole.
  */
-function formatJson(body: string): string | null {
-	if (body.trim() === '') return '{}'
-
-	const expressions: string[] = []
-	let guarded = ''
-	let inString = false
-	for (let i = 0; i < body.length; i++) {
-		const ch = body[i]
-		if (inString) {
-			guarded += ch
-			if (ch === '\\') guarded += body[++i] ?? ''
-			else if (ch === '"') inString = false
-			continue
-		}
-		if (ch === '"') {
-			inString = true
-			guarded += ch
-		} else if (ch === '<' && body[i + 1] === '%') {
-			const end = body.indexOf('%>', i + 2)
-			if (end === -1) return null
-			expressions.push(body.slice(i, end + 2))
-			guarded += `"__mcb_expr_${expressions.length - 1}__"`
-			i = end + 1
-		} else {
-			guarded += ch
-		}
-	}
-
-	let out: string
-	try {
-		// The surrounding newlines make Prettier keep the object expanded
-		// (one member per line) rather than collapsing a short body to one line.
-		out = prettierFormat(`{\n${guarded}\n}`, JSON_PRETTIER_OPTIONS).trimEnd()
-	} catch {
-		return null
-	}
-	return out.replace(
-		/"__mcb_expr_(\d+)__"/g,
-		(match, index: string) => expressions[+index] ?? match
-	)
+function normalizeHeader(header: string): string {
+	const words = header.match(/(?:<%[\s\S]*?%>|\S)+/g) ?? []
+	return words.join(' ')
 }

@@ -1,0 +1,8 @@
+tag blocks bar { minecraft:stone, minecraft:dirt, #minecraft:logs }
+tag items empty replace {}
+tag blocks multi {
+	minecraft:stone
+}
+dir d {
+	tag entity_types e { minecraft:pig, minecraft:cow }
+}

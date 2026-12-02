@@ -1,0 +1,31 @@
+json config flags {
+    always: 1
+    IF (config.debug) {
+        debug: true
+            verbose: <%config.verbose%>
+    }
+    ELSE IF (config.test) {
+        test: true
+    } ELSE {
+            debug: false
+    }
+    list: [
+        REPEAT([1, 2, 3]) as n {
+            { id: <%n%>, name: "item_<%n%>" },
+        }
+        IF (true) {
+        "extra"
+        }
+    ]
+    nested: {
+      IF (a) {
+      x: { y: 1,
+        z: 2 }
+      }
+    }
+}
+REPEAT([0, 1]) as i {
+json settings file_<%i%> {
+"v": <%i%>
+}
+}

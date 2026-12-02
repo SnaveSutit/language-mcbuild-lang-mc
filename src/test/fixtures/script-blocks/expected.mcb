@@ -9,3 +9,11 @@ function s {
 	%%>
 	say <%  1 + 1  %>
 }
+function template_literal {
+	<%%
+		emit(`
+			say kept
+				as written
+		`)
+	%%>
+}

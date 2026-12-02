@@ -2,14 +2,15 @@ advancement my_adv {
 	"criteria": {
 		"tick": { "trigger": "minecraft:tick" }
 	},
-	"requirements": [["tick"]],
+	"requirements": [
+		["tick"]
+	],
 	"rewards": { "function": "my_pack:reward" }
 }
 loot_table lt {
 	"pools": []
 }
-enchantment nothing {
-}
+enchantment nothing {}
 worldgen biome my_biome {
 	"temperature": 0.5,
 	"downfall": 0.4,
@@ -24,6 +25,6 @@ dir sub {
 		"raining": true
 	}
 	predicate not_really_json {
-		minecraft:some_predicate
+		minecraft: some_predicate
 	}
 }

@@ -1,0 +1,22 @@
+###
+Multi-line Comments
+
+function a {
+}
+###
+function b {
+	say a
+
+
+	###
+	inside a function
+	###
+	say hi
+}
+json a b {
+	x: 1
+	###
+	not: json {
+	###
+	y: 2
+}

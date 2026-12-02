@@ -1,0 +1,17 @@
+function f {
+  execute if entity @s run return run block named {
+say a
+  }
+	execute as @a run return run {
+		say b
+	}
+  return run block kept_name {
+    say c
+  }
+execute if score a b matches 1 run schedule 1t replace {
+say d
+}
+	$execute as $(who) run block {
+		say e
+	}
+}

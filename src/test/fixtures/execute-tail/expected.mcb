@@ -1,0 +1,15 @@
+function tails {
+	execute unless {
+		return fail
+	} run say tail
+	execute if {
+		return 1
+	} run {
+		say block tail
+	}
+	execute if {
+		return 1
+	} if {
+		return 1
+	} as @a run say chained
+}

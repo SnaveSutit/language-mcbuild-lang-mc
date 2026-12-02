@@ -31,18 +31,15 @@
 				{
 					"include": "#function_definition"
 				},
-
 				{
 					"include": "#json_file_definition"
 				},
 				{
-					"include": "#worldgen_definition"
+					"include": "#tag_definition_inline"
 				},
-
 				{
 					"include": "#tag_definition"
 				},
-
 				{
 					"include": "#folder_context.compile_if_else"
 				},
@@ -103,36 +100,110 @@
 				}
 			}
 		},
-
 		"block_comment": {
 			"name": "comment.block",
 			"begin": "^[ \t]*###$",
 			"end": "^[ \t]*###$"
 		},
-
 		"json_file_definition": {
-			"begin": "^[ \t]*(advancement|enchantment|item_modifier|loot_table|predicate|recipe|chat_type|damage_type|dimension|dimension_type) (.+?) ?{",
-			"beginCaptures": {
-				"1": {
-					"name": "keyword.control.function"
+			"patterns": [
+				{
+					"name": "meta.json_file_definition.inline",
+					"match": "^[ \\t]*(?:(json) (\\S+)|(advancement|enchantment|item_modifier|loot_table|predicate|recipe|chat_type|damage_type|dimension|dimension_type|banner_pattern|block_transformer|cat_variant|chicken_variant|context_float_provider|context_int_provider|cow_variant|decorated_pot_pattern|dialog|enchantment_provider|frog_variant|instrument|jukebox_song|painting_variant|pig_variant|slot_source|sulfur_cube_archetype|test_environment|test_instance|timeline|trade_set|trial_spawner|trim_material|trim_pattern|villager_trade|wolf_sound_variant|wolf_variant|world_clock|zombie_nautilus_variant)|(worldgen) (biome|configured_carver|configured_feature|density_function|noise|noise_settings|placed_feature|processor_list|structure|structure_set|template_pool|world_preset|flat_level_generator_preset)) (.+?) ?(?:([{\\[])(.*)([}\\]])|(<%.*%>))[ \\t]*$",
+					"captures": {
+						"1": {
+							"name": "keyword.control.function"
+						},
+						"2": {
+							"name": "entity.name"
+						},
+						"3": {
+							"name": "keyword.control.function"
+						},
+						"4": {
+							"name": "keyword.control.function"
+						},
+						"5": {
+							"name": "entity.name"
+						},
+						"6": {
+							"name": "entity.name.function",
+							"patterns": [
+								{
+									"include": "#inline_js"
+								}
+							]
+						},
+						"7": {
+							"name": "punctuation.definition.block"
+						},
+						"8": {
+							"patterns": [
+								{
+									"include": "#json_relaxed"
+								}
+							]
+						},
+						"9": {
+							"name": "punctuation.definition.block"
+						},
+						"10": {
+							"patterns": [
+								{
+									"include": "#inline_js"
+								}
+							]
+						}
+					}
 				},
-				"2": {
-					"name": "entity.name.function",
+				{
+					"name": "meta.json_file_definition",
+					"begin": "^[ \\t]*(?:(json) (\\S+)|(advancement|enchantment|item_modifier|loot_table|predicate|recipe|chat_type|damage_type|dimension|dimension_type|banner_pattern|block_transformer|cat_variant|chicken_variant|context_float_provider|context_int_provider|cow_variant|decorated_pot_pattern|dialog|enchantment_provider|frog_variant|instrument|jukebox_song|painting_variant|pig_variant|slot_source|sulfur_cube_archetype|test_environment|test_instance|timeline|trade_set|trial_spawner|trim_material|trim_pattern|villager_trade|wolf_sound_variant|wolf_variant|world_clock|zombie_nautilus_variant)|(worldgen) (biome|configured_carver|configured_feature|density_function|noise|noise_settings|placed_feature|processor_list|structure|structure_set|template_pool|world_preset|flat_level_generator_preset)) (.+?) ?([{\\[])[ \\t]*(//.*)?$",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.function"
+						},
+						"2": {
+							"name": "entity.name"
+						},
+						"3": {
+							"name": "keyword.control.function"
+						},
+						"4": {
+							"name": "keyword.control.function"
+						},
+						"5": {
+							"name": "entity.name"
+						},
+						"6": {
+							"name": "entity.name.function",
+							"patterns": [
+								{
+									"include": "#inline_js"
+								}
+							]
+						},
+						"7": {
+							"name": "punctuation.definition.block"
+						},
+						"8": {
+							"name": "comment.line.double-slash"
+						}
+					},
+					"end": "^[ \\t]*([}\\]])",
+					"endCaptures": {
+						"1": {
+							"name": "punctuation.definition.block"
+						}
+					},
 					"patterns": [
 						{
-							"include": "#inline_js"
+							"include": "#json_relaxed"
 						}
 					]
 				}
-			},
-			"end": "^[ \t]*}$",
-			"patterns": [
-				{
-					"include": "source.json"
-				}
 			]
 		},
-
 		"repeat_argument": {
 			"patterns": [
 				{
@@ -174,7 +245,6 @@
 				}
 			]
 		},
-
 		"macro_argument_embed": {
 			"match": "(\\$)\\((\\w+)\\)",
 			"captures": {
@@ -186,7 +256,6 @@
 				}
 			}
 		},
-
 		"dir_definition": {
 			"name": "meta.dir_definition",
 			"begin": "^[ \t]*(dir) (.+?) ?{",
@@ -236,7 +305,6 @@
 				}
 			]
 		},
-
 		"tick/load_block": {
 			"name": "meta.tick/load_block",
 			"begin": "^[ \t]*(tick|load) ?{",
@@ -252,7 +320,6 @@
 				}
 			]
 		},
-
 		"comment": {
 			"match": "^[ \t]*(#.+)$",
 			"captures": {
@@ -266,7 +333,6 @@
 			},
 			"name": "comment.line"
 		},
-
 		"inline_js": {
 			"match": "<%(.+?)%>",
 			"name": "meta.inline_js",
@@ -298,7 +364,6 @@
 				}
 			]
 		},
-
 		"folder_context.compile_repeat": {
 			"begin": "^[ \t]*(REPEAT) ?\\((.+?)\\)( ?(as) (\\w+)) ?{$",
 			"end": "^[ \t]*}$",
@@ -355,7 +420,6 @@
 				}
 			]
 		},
-
 		"folder_context.compile_if_else": {
 			"name": "meta.folder_context.compile_if_else.if",
 			"begin": "^[ \t]*(IF) ?(.+) ?{$",
@@ -383,30 +447,20 @@
 		},
 		"folder_context.compile_if_else.else": {
 			"name": "meta.folder_context.compile_if_else.else",
-			"begin": "^[ \t]*} ?(ELSE IF ?(.+) ?{|ELSE ?{|)$",
-			"beginCaptures": {
-				"1": {
+			"match": "^[ \\t]*(})[ \\t]*(ELSE IF ?(.+?)|ELSE) ?{$",
+			"captures": {
+				"2": {
 					"name": "keyword.control.function"
 				},
-				"2": {
+				"3": {
 					"patterns": [
 						{
 							"include": "source.js"
 						}
 					]
 				}
-			},
-			"end": "^[ \t]*}$",
-			"patterns": [
-				{
-					"include": "#folder_context.compile_if_else.else"
-				},
-				{
-					"include": "#folder_context"
-				}
-			]
+			}
 		},
-
 		"function_context.compile_if_else": {
 			"name": "meta.function_context.compile_if_else.if",
 			"begin": "^[ \t]*(IF) ?(.+) ?{$",
@@ -434,51 +488,20 @@
 		},
 		"function_context.compile_if_else.else": {
 			"name": "meta.function_context.compile_if_else.else",
-			"begin": "^[ \t]*} ?(ELSE IF ?(.+) ?{|ELSE ?{|)$",
-			"beginCaptures": {
-				"1": {
+			"match": "^[ \\t]*(})[ \\t]*(ELSE IF ?(.+?)|ELSE) ?{$",
+			"captures": {
+				"2": {
 					"name": "keyword.control.function"
 				},
-				"2": {
+				"3": {
 					"patterns": [
 						{
 							"include": "source.js"
 						}
 					]
 				}
-			},
-			"end": "^[ \t]*}$",
-			"patterns": [
-				{
-					"include": "#function_context.compile_if_else.else"
-				},
-				{
-					"include": "#function_context"
-				}
-			]
+			}
 		},
-
-		"worldgen_definition": {
-			"begin": "^[ \t]*(worldgen) (biome|configured_carver|configured_feature|density_function|noise|noise_settings|placed_feature|processor_list|structure|structure_set|template_pool|world_preset|flat_level_generator_preset) (.+?) ?{",
-			"beginCaptures": {
-				"1": {
-					"name": "keyword.control.function"
-				},
-				"2": {
-					"name": "entity.name"
-				},
-				"3": {
-					"name": "entity.name.function"
-				}
-			},
-			"end": "^[ \t]*}$",
-			"patterns": [
-				{
-					"include": "source.json"
-				}
-			]
-		},
-
 		"tag_definition": {
 			"name": "meta.tag_definition",
 			"begin": "^[ \t]*(tag) ([a-z]+) (.+?)( replace)? ?{",
@@ -524,7 +547,6 @@
 				}
 			]
 		},
-
 		"clock_definition": {
 			"name": "meta.clock_definition",
 			"begin": "^[ \t]*(clock) (.+?) (\\d+(?:t|s|d)) ?{",
@@ -551,7 +573,6 @@
 				}
 			]
 		},
-
 		"schedule_block": {
 			"name": "schedule_block",
 			"begin": "^[ \t]*(\\$?)(schedule)( [^ \n\t]+)(?: (replace|append))? ?{",
@@ -574,14 +595,13 @@
 					"name": "keyword.other"
 				}
 			},
-			"end": "^[ \t]*}$",
+			"end": "^[ \\t]*}$",
 			"patterns": [
 				{
 					"include": "#function_context"
 				}
 			]
 		},
-
 		"function_block": {
 			"name": "meta.function_block",
 			"begin": "(?: |^[ \t]*)?(\\$?)(block( (?:[a-z_][a-z\\_\\.\\-]*:)?(?:[a-z0-9_\\.\\/\\-]+|<%.+?%>)+)?)? ?{(?:$| ?({.+|with .+)$)",
@@ -608,14 +628,13 @@
 					]
 				}
 			},
-			"end": "^[ \t]*}$",
+			"end": "^[ \\t]*}",
 			"patterns": [
 				{
 					"include": "#function_context"
 				}
 			]
 		},
-
 		"execute": {
 			"name": "meta.execute",
 			"match": "((?: |^[ \t]*)(\\$?)(execute\\b)|(\\belse (\\$?)execute\\b)|(else))((?:[\\s\\S](?!execute))+?)(?: |\\b|^[ \t]*?)(\\$?)(run\\b)",
@@ -656,7 +675,6 @@
 				}
 			}
 		},
-
 		"execute_if_function": {
 			"name": "execute_if_function",
 			"begin": "(if|unless) (function) ?{$",
@@ -675,7 +693,6 @@
 				}
 			]
 		},
-
 		"special_function_call": {
 			"name": "meta.special_function_call",
 			"match": "(?: |\\b|^[ \t]*?)(\\$?)(function\\b) (#?)(?:(\\*|\\.?\\./)(.+?(?: |$))|(\\^)(\\d+))",
@@ -705,6 +722,253 @@
 				},
 				"7": {
 					"name": "constant.numeric"
+				}
+			}
+		},
+		"json_relaxed.if": {
+			"name": "meta.json_relaxed.if",
+			"begin": "^[ \\t]*(IF) ?(.+?) ?{$",
+			"beginCaptures": {
+				"1": {
+					"name": "keyword.control.function"
+				},
+				"2": {
+					"patterns": [
+						{
+							"include": "source.js"
+						}
+					]
+				}
+			},
+			"end": "^[ \\t]*}$",
+			"patterns": [
+				{
+					"include": "#json_relaxed.else"
+				},
+				{
+					"include": "#json_relaxed"
+				}
+			]
+		},
+		"json_relaxed.else": {
+			"name": "meta.json_relaxed.else",
+			"match": "^[ \\t]*(})[ \\t]*(ELSE IF ?(.+?)|ELSE) ?{$",
+			"captures": {
+				"2": {
+					"name": "keyword.control.function"
+				},
+				"3": {
+					"patterns": [
+						{
+							"include": "source.js"
+						}
+					]
+				}
+			}
+		},
+		"json_relaxed.repeat": {
+			"name": "meta.json_relaxed.repeat",
+			"begin": "^[ \\t]*(REPEAT) ?\\((.+?)\\)( ?(as) (\\w+))? ?{$",
+			"beginCaptures": {
+				"1": {
+					"name": "keyword.control"
+				},
+				"2": {
+					"patterns": [
+						{
+							"include": "#repeat_argument"
+						}
+					]
+				},
+				"4": {
+					"name": "entity.name"
+				},
+				"5": {
+					"name": "string.other"
+				}
+			},
+			"end": "^[ \\t]*}$",
+			"patterns": [
+				{
+					"include": "#json_relaxed"
+				}
+			]
+		},
+		"json_relaxed": {
+			"patterns": [
+				{
+					"include": "#block_comment"
+				},
+				{
+					"match": "//.*$",
+					"name": "comment.line.double-slash"
+				},
+				{
+					"begin": "/\\*",
+					"end": "\\*/",
+					"name": "comment.block"
+				},
+				{
+					"match": "^[ \\t]*#.*$",
+					"name": "comment.line.number-sign"
+				},
+				{
+					"include": "#json_relaxed.if"
+				},
+				{
+					"include": "#json_relaxed.repeat"
+				},
+				{
+					"include": "#inline_js"
+				},
+				{
+					"name": "meta.structure.dictionary",
+					"begin": "{",
+					"end": "}",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.dictionary.begin"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.dictionary.end"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#json_relaxed"
+						}
+					]
+				},
+				{
+					"name": "meta.structure.array",
+					"begin": "\\[",
+					"end": "\\]",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.array.begin"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.array.end"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#json_relaxed"
+						}
+					]
+				},
+				{
+					"match": "(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[A-Za-z_][\\w.\\-+]*)(?=\\s*:)",
+					"name": "support.type.property-name.json"
+				},
+				{
+					"include": "#json_relaxed.string.double"
+				},
+				{
+					"include": "#json_relaxed.string.single"
+				},
+				{
+					"match": "-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[bBsSlLfFdD]?\\b",
+					"name": "constant.numeric"
+				},
+				{
+					"match": "\\b(?:true|false|null)\\b",
+					"name": "constant.language"
+				},
+				{
+					"match": ":",
+					"name": "punctuation.separator.dictionary.key-value"
+				},
+				{
+					"match": ",",
+					"name": "punctuation.separator"
+				},
+				{
+					"match": "[^\\s,:{}\\[\\]\"'/#<]+",
+					"name": "string.unquoted"
+				}
+			]
+		},
+		"json_relaxed.string.double": {
+			"name": "string.quoted.double.json",
+			"begin": "\"",
+			"end": "\"",
+			"patterns": [
+				{
+					"match": "\\\\.",
+					"name": "constant.character.escape"
+				},
+				{
+					"include": "#inline_js"
+				}
+			]
+		},
+		"json_relaxed.string.single": {
+			"name": "string.quoted.single.json",
+			"begin": "'",
+			"end": "'",
+			"patterns": [
+				{
+					"match": "\\\\.",
+					"name": "constant.character.escape"
+				},
+				{
+					"include": "#inline_js"
+				}
+			]
+		},
+		"tag_definition_inline": {
+			"name": "meta.tag_definition",
+			"match": "^[ \\t]*(tag) ([a-z_/]+) (.+?)( replace)? ?({)(.*)(})[ \\t]*$",
+			"captures": {
+				"1": {
+					"name": "keyword.control.function"
+				},
+				"2": {
+					"name": "entity.name"
+				},
+				"3": {
+					"name": "entity.name.function",
+					"patterns": [
+						{
+							"include": "#inline_js"
+						}
+					]
+				},
+				"4": {
+					"name": "keyword.other"
+				},
+				"5": {
+					"name": "punctuation.definition.block"
+				},
+				"6": {
+					"patterns": [
+						{
+							"match": ",",
+							"name": "punctuation.separator"
+						},
+						{
+							"include": "#inline_js"
+						},
+						{
+							"match": "(#?[^\\s,]+)( replace)?",
+							"captures": {
+								"1": {
+									"name": "entity.name.function"
+								},
+								"2": {
+									"name": "keyword.other"
+								}
+							}
+						}
+					]
+				},
+				"7": {
+					"name": "punctuation.definition.block"
 				}
 			}
 		}

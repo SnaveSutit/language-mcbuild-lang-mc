@@ -1,0 +1,40 @@
+advancement relaxed {
+	criteria: {
+		tick: { trigger: 'minecraft:tick' }
+		other: { trigger: "minecraft:location" } // trailing comment
+	}
+	requirements: [[tick] [other]]
+
+	# a hash comment
+	rewards: {
+		function: "my_pack:reward",
+		/* block comment */
+		experience: 10
+	},
+	parent: null
+}
+json settings comments { // after the brace
+	/*
+	 * multi-line
+	 * block comment
+	 */
+	a: 1 /* inline */
+	b: [1, 2, 3,]
+	c: {}
+	d: []
+} // after the close
+predicate kept_verbatim {
+	"condition": // comment before the value
+	    "minecraft:weather_check"
+}
+dir nested {
+	json settings moved {
+		a: {
+			/*
+			 * re-indented with its member
+			 */
+			b: 1 /* trailing
+			   spans lines */
+		}
+	}
+}

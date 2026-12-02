@@ -5,8 +5,8 @@
  * it can never disagree with the compiler about what a file means.
  */
 import { Parser, Tokenizer } from 'mc-build'
-import type { AstNode } from 'mc-build/dist/mcl/AstNode'
-import type { PosInfo, Token } from 'mc-build/dist/mcl/Tokenizer'
+import type { AstNode } from 'mc-build/dist/src/mcl/AstNode'
+import type { PosInfo, Token } from 'mc-build/dist/src/mcl/Tokenizer'
 
 export type { AstNode, PosInfo, Token }
 

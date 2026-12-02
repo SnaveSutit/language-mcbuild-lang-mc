@@ -1,0 +1,16 @@
+json sync_setting player_data {}
+banner_pattern stripes { asset_id: "minecraft:stripes", translation_key: "block.stripes" }
+painting_variant art { "width": 2, "height": 1 }
+json some_new_type foo { "a": 1 }
+json foo arr [1, 2, 3]
+json foo dyn <% JSON.stringify([1, 2]) %>
+json foo <%name%>_x [
+	1,
+	2,
+	3
+]
+worldgen biome my_biome { temperature: 0.5 }
+damage_type foo { "message_id": "generic", "scaling": "never", "exhaustion": 0 }
+dir wrapped {
+	json settings braceless [4, 5, 6]
+}

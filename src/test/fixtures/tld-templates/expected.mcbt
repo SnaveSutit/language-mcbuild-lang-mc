@@ -1,0 +1,10 @@
+template counter {
+	tld with name:word {
+		function <%name%>_inc {
+			scoreboard players add #<%name%> counters 1
+		}
+	}
+	with name:word {
+		say <%name%>
+	}
+}

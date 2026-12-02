@@ -18,6 +18,8 @@ dir d {
 		}
 	}
 }
-### this is a fenced block comment
-### spanning several lines
+###
+this is a fenced block comment
+spanning several lines
+###
 ### single-hash-prefixed line
